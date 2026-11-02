@@ -10,6 +10,9 @@ function Navbar() {
   const [unreadCount, setUnreadCount] = useState(0);
   const [showDropdown, setShowDropdown] = useState(false);
 
+  const isAdmin = user && (user.role === 'MC_ADMIN' || user.role === 'SUPER_ADMIN');
+  const isCivilian = user && user.role === 'CIVILIAN';
+
   useEffect(() => {
     if (user) {
       fetchNotifications();
@@ -25,7 +28,7 @@ function Navbar() {
       setNotifications(notifRes.data.notifications || []);
       setUnreadCount(countRes.data.unreadCount || 0);
     } catch (error) {
-      console.error("Failed to fetch notifications", error);
+      console.error('Failed to fetch notifications', error);
     }
   };
 
@@ -38,42 +41,50 @@ function Navbar() {
     }
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    try {
+      await axios.post('http://localhost:5000/api/v1/users/logout', {}, { withCredentials: true });
+    } catch { /* ignore */ }
     setUser(null);
   };
 
-  const isActive = (path) => {
-    return location.pathname === path ? 'active' : '';
-  };
+  const isActive = (path) => location.pathname === path ? 'active' : '';
 
   return (
     <nav className="navbar">
       <Link to="/" className="nav-brand">
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+          <polyline points="9 22 9 12 15 12 15 22" />
         </svg>
         AquaFix
       </Link>
-      
+
       <div className="nav-links">
         <Link to="/" className={`nav-link ${isActive('/')}`}>Home</Link>
-        {(!user || (user.role !== 'MC_ADMIN' && user.role !== 'SUPER_ADMIN')) && (
-          <Link to="/complaints" className={`nav-link ${isActive('/complaints')}`}>Issues</Link>
-        )}
         <Link to="/about" className={`nav-link ${isActive('/about')}`}>About</Link>
-        
+
+        {/* Civilian nav items */}
+        {(!user || isCivilian) && (
+          <Link to="/complaints" className={`nav-link ${isActive('/complaints')}`}>Water Issues</Link>
+        )}
+
+        {isCivilian && (
+          <>
+            <Link to="/my-posts" className={`nav-link ${isActive('/my-posts')}`}>My Posts</Link>
+          </>
+        )}
+
+        {/* Admin dashboard link */}
+        {isAdmin && (
+          <Link to="/admin" className="nav-link">⚙️ Admin</Link>
+        )}
+
         {user ? (
           <>
-            {(user.role !== 'MC_ADMIN' && user.role !== 'SUPER_ADMIN') && (
-              <Link to="/my-posts" className={`nav-link ${isActive('/my-posts')}`}>My Posts</Link>
-            )}
-            {(user.role === 'MC_ADMIN' || user.role === 'SUPER_ADMIN') && (
-               <Link to="/admin" className="nav-link">Admin Dashboard</Link>
-            )}
-
             {/* Notifications Bell */}
             <div style={{ position: 'relative', marginLeft: '0.5rem' }}>
-              <button 
+              <button
                 onClick={() => setShowDropdown(!showDropdown)}
                 style={{ background: 'none', border: 'none', color: 'var(--text-main)', cursor: 'pointer', position: 'relative', display: 'flex', alignItems: 'center' }}
               >
@@ -107,27 +118,30 @@ function Navbar() {
               )}
             </div>
 
-            <div style={{ display: 'flex', alignItems: 'center', marginLeft: '1rem' }}>
+            {/* Profile pill */}
+            <div style={{ display: 'flex', alignItems: 'center', marginLeft: '1rem', gap: '0.5rem' }}>
               <Link to="/profile" style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', textDecoration: 'none', background: 'rgba(0,0,0,0.15)', padding: '0.3rem 0.6rem', borderRadius: '40px' }}>
-                <img 
-                  src={user.profilePic || `https://ui-avatars.com/api/?name=${user.fullName || user.username || "User"}&background=random`} 
-                  alt="Profile" 
-                  style={{ width: '30px', height: '30px', borderRadius: '50%', objectFit: 'cover', border: '1px solid var(--primary)' }} 
+                <img
+                  src={user.profilePic || `https://ui-avatars.com/api/?name=${encodeURIComponent(user.fullName || user.username || 'User')}&background=random`}
+                  alt="Profile"
+                  style={{ width: '30px', height: '30px', borderRadius: '50%', objectFit: 'cover', border: '1px solid var(--primary)' }}
                 />
                 <span style={{ color: 'var(--text-main)', fontWeight: '600', fontSize: '0.9rem' }}>
-                   {user.username || 'Profile'}
+                  {user.username || 'Profile'}
                 </span>
               </Link>
+              <button
+                onClick={handleLogout}
+                style={{ background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.25)', color: '#ef4444', borderRadius: '8px', padding: '0.3rem 0.7rem', cursor: 'pointer', fontSize: '0.8rem', fontWeight: 600 }}
+              >
+                Logout
+              </button>
             </div>
           </>
         ) : (
           <div style={{ display: 'flex', gap: '1rem' }}>
-            <Link to="/login" className="btn btn-outline" style={{ color: 'var(--text-main)' }}>
-              Login
-            </Link>
-            <Link to="/register" className="btn btn-primary">
-              Register
-            </Link>
+            <Link to="/login" className="btn btn-outline" style={{ color: 'var(--text-main)' }}>Login</Link>
+            <Link to="/register" className="btn btn-primary">Register</Link>
           </div>
         )}
       </div>

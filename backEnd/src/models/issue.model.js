@@ -10,7 +10,9 @@ const issueSchema=new mongoose.Schema({
       "PIPELINE_LEAK",
       "NO_WATER",
       "MUDDY_WATER",
-      "DRAINAGE_LEAK"
+      "DRAINAGE_LEAK",
+      "WATERLOGGING",
+      "SPILLED_WATER"
     ]
   },
 

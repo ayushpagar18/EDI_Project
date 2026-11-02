@@ -10,6 +10,14 @@ const TYPE_OPTIONS = [
   { value: 'NO_WATER', label: 'No Supply', icon: '🚱' },
   { value: 'MUDDY_WATER', label: 'Muddy', icon: '🟤' },
   { value: 'DRAINAGE_LEAK', label: 'Drainage', icon: '🌊' },
+  { value: 'WATERLOGGING', label: 'Waterlogging', icon: '🌧️' },
+  { value: 'SPILLED_WATER', label: 'Spilled Water', icon: '💦' },
+];
+
+const IMAGE_VERIFIABLE_TYPE_OPTIONS = [
+  { value: 'PIPELINE_LEAK', label: 'Pipe Leakage' },
+  { value: 'WATERLOGGING', label: 'Waterlogging' },
+  { value: 'SPILLED_WATER', label: 'Spilled Water' },
 ];
 
 // Status metadata drives both the joint color on the pipeline and the pulse strip.
@@ -38,20 +46,58 @@ function Complaints() {
   const [showModal, setShowModal] = useState(false);
   const [modalKey, setModalKey] = useState(Date.now());
 
-  const [formData, setFormData] = useState({ description: '', type: 'PIPELINE_LEAK' });
+  const [formData, setFormData] = useState({ description: '', type: '' });
   const [media, setMedia] = useState(null);
   const [location, setLocation] = useState({ latitude: '', longitude: '' });
   const [formLoading, setFormLoading] = useState(false);
   const [formError, setFormError] = useState(null);
 
+  // BERT Classifier state
+  const [bertResult, setBertResult] = useState(null);
+  const [isClassifying, setIsClassifying] = useState(false);
+
   const handleOpenModal = () => {
-    setFormData({ description: '', type: 'PIPELINE_LEAK' });
+    setFormData({ description: '', type: '' });
     setMedia(null);
     setLocation({ latitude: '', longitude: '' });
     setFormError(null);
+    setBertResult(null);
     setModalKey(Date.now());
     setShowModal(true);
   };
+
+  const classifyTextWithBERT = async (textToClassify) => {
+    if (!textToClassify || textToClassify.trim().length < 5) {
+      setBertResult(null);
+      return;
+    }
+    setIsClassifying(true);
+    try {
+      const { data } = await axios.post(
+        'http://localhost:5000/api/v1/posts/classify-text',
+        { text: textToClassify },
+        { withCredentials: true }
+      );
+      if (data.success && data.classification) {
+        setBertResult(data.classification);
+      }
+    } catch (err) {
+      console.error('BERT classification error:', err);
+    } finally {
+      setIsClassifying(false);
+    }
+  };
+
+  // Debounced auto-classification when description changes
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      if (formData.description && formData.description.trim().length >= 8) {
+        classifyTextWithBERT(formData.description);
+      }
+    }, 650);
+    return () => clearTimeout(timer);
+  }, [formData.description]);
+
 
   const handleGetLocation = () => {
     if ("geolocation" in navigator) {
@@ -124,9 +170,13 @@ function Complaints() {
 
       if (media) data.append('media', media);
 
+      console.info('Frontend: Submitting complaint image and category', {
+        filename: media?.name,
+        category: formData.type,
+      });
+
       await axios.post('http://localhost:5000/api/v1/posts/upload-post', data, {
         withCredentials: true,
-        headers: { 'Content-Type': 'multipart/form-data' }
       });
 
       alert('Complaint successfully posted!');
@@ -379,28 +429,77 @@ function Complaints() {
               <div className="form-group" style={{ flex: 1, marginBottom: 0 }}>
                 <label className="form-label">Issue Type</label>
                 <select className="form-control" value={formData.type} onChange={(e) => setFormData({ ...formData, type: e.target.value })} required style={{ width: '100%' }}>
-                  <option value="PIPELINE_LEAK">Pipeline Leak</option>
-                  <option value="NO_WATER">No Water Supply</option>
-                  <option value="MUDDY_WATER">Muddy Water</option>
-                  <option value="DRAINAGE_LEAK">Drainage Overflow</option>
+                  <option value="">Select category</option>
+                  {IMAGE_VERIFIABLE_TYPE_OPTIONS.map((option) => (
+                    <option key={option.value} value={option.value}>{option.label}</option>
+                  ))}
                 </select>
+                <small style={{ color: 'var(--text-muted)' }}>
+                  This selection chooses the image model. BERT predicts the description category separately.
+                </small>
               </div>
 
               <div className="form-group" style={{ flex: 1, marginBottom: 0 }}>
                 <label className="form-label">Evidence Media</label>
-                <input type="file" className="form-control" accept="image/*,video/*" style={{ background: 'transparent', padding: '0.4rem', width: '100%' }} onChange={(e) => setMedia(e.target.files[0])} required />
+                <input type="file" className="form-control" accept="image/*" style={{ background: 'transparent', padding: '0.4rem', width: '100%' }} onChange={(e) => setMedia(e.target.files[0])} required />
               </div>
             </div>
 
             <div className="form-group" style={{ marginBottom: 0, flex: 1, display: 'flex', flexDirection: 'column' }}>
-              <label className="form-label">Description</label>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.25rem' }}>
+                <label className="form-label" style={{ margin: 0 }}>Description</label>
+                <button
+                  type="button"
+                  onClick={() => classifyTextWithBERT(formData.description)}
+                  disabled={isClassifying || !formData.description || formData.description.length < 5}
+                  className="btn btn-outline"
+                  style={{ fontSize: '0.75rem', padding: '0.2rem 0.5rem', border: '1px solid var(--primary)', color: 'var(--primary)' }}
+                >
+                  {isClassifying ? '🤖 BERT Analyzing...' : '🤖 Auto-Detect Category with BERT'}
+                </button>
+              </div>
               <textarea
                 className="form-control"
-                placeholder="Details about the issue..."
-                value={formData.description} onChange={(e) => setFormData({ ...formData, description: e.target.value })} required
-                style={{ flex: 1, resize: 'none' }}
+                placeholder="Details about the issue (e.g. Yellowish muddy water flowing from tap since morning)..."
+                value={formData.description}
+                onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                required
+                style={{ flex: 1, resize: 'none', minHeight: '90px' }}
               ></textarea>
             </div>
+
+            {/* BERT AI Classifier Result Banner */}
+            {bertResult && (
+              <div
+                style={{
+                  padding: '0.65rem 0.9rem',
+                  borderRadius: '10px',
+                  background: 'rgba(14, 165, 233, 0.1)',
+                  border: '1px solid rgba(14, 165, 233, 0.3)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justify: 'space-between',
+                  gap: '0.5rem',
+                  fontSize: '0.82rem'
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                  <span style={{ fontSize: '1.1rem' }}>🤖</span>
+                  <div>
+                    <span style={{ fontWeight: '700', color: 'var(--primary)' }}>
+                      BERT Category: {bertResult.categoryName || bertResult.category} ({bertResult.predicted_label || bertResult.label})
+                    </span>
+                    <span style={{ display: 'block', fontSize: '0.72rem', color: 'var(--text-muted)' }}>
+                      Confidence: {bertResult.confidence_percentage ? bertResult.confidence_percentage : (bertResult.confidence * 100).toFixed(1)}% · Model: PyTorch BERT Forward-Pass
+                    </span>
+                  </div>
+                </div>
+                <span className="badge badge-success" style={{ fontSize: '0.7rem', padding: '0.2rem 0.5rem' }}>
+                  Auto-Applied
+                </span>
+              </div>
+            )}
+
 
             <div className="form-group" style={{ marginBottom: 0 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.25rem' }}>

@@ -19,6 +19,12 @@ function ComplaintCard({ issue, isAdmin = false, onStatusChange }) {
   };
 
   const formatType = (type) => {
+    const labels = {
+      PIPELINE_LEAK: 'Pipe Leakage',
+      WATERLOGGING: 'Waterlogging',
+      SPILLED_WATER: 'Spilled Water',
+    };
+    if (labels[type]) return labels[type];
     return type?.replace(/_/g, ' ') || 'Unknown';
   };
 

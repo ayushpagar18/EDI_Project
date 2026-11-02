@@ -78,11 +78,11 @@ const registerUser = asyncHandler( async (req, res) => {
     // return res
 
 
-    const {fullName, email, username, password, role, municipalCorporationId } = req.body
+    const {fullName, email, username, password, municipalCorporationId } = req.body
     //console.log("email: ", email);
 
     if (
-        [fullName, email, username, password, role,].some((field) => field?.trim() === "")
+        [fullName, email, username, password].some((field) => field?.trim() === "")
     ) {
         throw new ApiError(400, "All fields are required")
     }
@@ -118,7 +118,7 @@ const registerUser = asyncHandler( async (req, res) => {
         email, 
         password,
         username: username.toLowerCase(),
-        role:role,
+        role: "CIVILIAN",
         municipalCorporationId
     })
 

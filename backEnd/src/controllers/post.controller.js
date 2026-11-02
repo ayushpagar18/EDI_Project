@@ -6,22 +6,87 @@ import { IssueLog } from "../models/issueLog.model.js";
 import { uploadOnCloudinary } from "../utils/cloudinary.js";
 import { ApiError } from "../utils/ApiError.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
-
 import { updateSeverity } from "../utils/calSeverity.js";
+import { classifyWithBERT } from "../utils/bertClassifier.js";
+import { verifyComplaintImage } from "../utils/imageClassifier.js";
+import { unlink } from "node:fs/promises";
 
 // ===============================
 // 🔹 1. CREATE POST + ISSUE
 // ===============================
   const createPost = asyncHandler (async(req, res) => {
   try {
-    const { description,type} = req.body;
+    let { description, type } = req.body;
+
+   const mediaFile = req.files?.media?.[0];
+   if (mediaFile) {
+     console.info("Express: Uploaded complaint image received", {
+       filename: mediaFile.originalname,
+       category: type,
+       size: mediaFile.size,
+     });
+   } else {
+     console.warn("Express: Complaint submission reached controller without an image", {
+       category: type,
+     });
+   }
+
     let location = JSON.parse(req.body.location);
 
-   const mediaLocalPath = req.files?.media?.[0]?.path;
+    if (!type || type === "AUTO") {
+      const bertRes = await classifyWithBERT(description);
+      type = bertRes.category;
+    }
+
+   const mediaLocalPath = mediaFile?.path;
 
    let mediaUrl="";
    if(!mediaLocalPath) {
         throw new ApiError(400,"Media is required")
+   }
+
+   let imageVerification;
+   try {
+      imageVerification = await verifyComplaintImage(mediaFile, type);
+   } catch (error) {
+      console.error("Express: Complaint rejected because image verification failed", {
+        filename: mediaFile.originalname,
+        category: type,
+        error: error.message,
+      });
+      try {
+        await unlink(mediaLocalPath);
+      } catch (cleanupError) {
+        if (cleanupError.code !== "ENOENT") throw cleanupError;
+      }
+
+      if (error instanceof ApiError) {
+        return res.status(error.statusCode).json({ message: error.message });
+      }
+      throw error;
+   }
+
+   if (!imageVerification.matched) {
+      console.warn("Express: Complaint rejected because image did not match category", {
+        filename: mediaFile.originalname,
+        category: type,
+        predictedLabel: imageVerification.predicted_label,
+      });
+      try {
+        await unlink(mediaLocalPath);
+      } catch (error) {
+        if (error.code !== "ENOENT") throw error;
+      }
+      return res.status(422).json({ message: imageVerification.message });
+   }
+
+   console.info("Express: Complaint accepted after image verification", {
+     filename: mediaFile.originalname,
+     category: type,
+   });
+
+   if (type === "PIPE_LEAKAGE") {
+      type = "PIPELINE_LEAK";
    }
 
    if (mediaLocalPath) {
@@ -86,7 +151,8 @@ import { updateSeverity } from "../utils/calSeverity.js";
     });
 
   } catch (error) {
-    return res.status(500).json({ message: error.message });
+    const statusCode = error.statusCode || 500;
+    return res.status(statusCode).json({ message: error.message });
   }
 });
 
@@ -199,14 +265,29 @@ const getCommentsOfPost = asyncHandler(async (req, res) => {
     count: comments.length,
     comments
   });
-
 });
 
+// ===============================
+// 🔹 5. BERT TEXT CLASSIFICATION
+// ===============================
+const classifyComplaintText = asyncHandler(async (req, res) => {
+  const { text } = req.body;
+  if (!text) {
+    throw new ApiError(400, "Text is required for classification");
+  }
 
+  const classification = await classifyWithBERT(text);
+  return res.status(200).json({
+    success: true,
+    classification
+  });
+});
 
-export {createPost,
-        getPostsByMC,
-        upvotePost,
-        commentOnPost,
-        getCommentsOfPost
-}
+export {
+  createPost,
+  getPostsByMC,
+  upvotePost,
+  commentOnPost,
+  getCommentsOfPost,
+  classifyComplaintText
+};

@@ -4,13 +4,22 @@ import {
   getPostsByMC,
   upvotePost,
   commentOnPost,
-  getCommentsOfPost
+  getCommentsOfPost,
+  classifyComplaintText
 } from "../controllers/post.controller.js";
 
 import { verifyJWT } from "../middlewares/auth.middleware.js";
 import { upload } from "../middlewares/multer.middleware.js";
 
 const router = express.Router();
+
+// 🔹 BERT Text Classification Route
+router.post(
+  "/classify-text",
+  verifyJWT,
+  classifyComplaintText
+);
+
 
 
 // 🔹 1. Create Post (with media upload)

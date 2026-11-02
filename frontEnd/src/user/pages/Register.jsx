@@ -8,7 +8,6 @@ function Register() {
     email: '', 
     username: '', 
     password: '', 
-    role: 'CIVILIAN',
     municipalCorporationId: ''
   });
   const [profilePic, setProfilePic] = useState(null);

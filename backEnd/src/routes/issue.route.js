@@ -13,7 +13,7 @@ import {
 import { verifyJWT } from "../middlewares/auth.middleware.js";
 import { verifyAdmin } from "../middlewares/admin.middleware.js";
 
-const router = express.Router();
+const router = express();
 
 // ===============================
 // 🔹 Routes (Admin Only)

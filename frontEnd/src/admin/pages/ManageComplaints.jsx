@@ -125,6 +125,8 @@ function ManageComplaints() {
             <option value="NO_WATER">No Water Supply</option>
             <option value="MUDDY_WATER">Muddy Water</option>
             <option value="DRAINAGE_LEAK">Drainage Leak</option>
+            <option value="WATERLOGGING">Waterlogging</option>
+            <option value="SPILLED_WATER">Spilled Water</option>
           </select>
         </div>
 
@@ -210,5 +212,4 @@ function ManageComplaints() {
 }
 
 export default ManageComplaints;
-
 
