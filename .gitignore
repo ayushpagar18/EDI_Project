@@ -1,9 +1,54 @@
-nonflood.zip
-Complaint_images
-my_ml
-nonflood
-Test Images
-bugfix.md
-changes.md
-AQUAFIX_TECHNICAL_SPECIFICATION.md
-Complete_Project_Technical_Documentation_Part1.md
+# Keep only the requested project folders and files.
+*
+!README.md
+!frontEnd/
+!frontEnd/**
+!backEnd/
+!backEnd/**
+!BERT model/
+!BERT model/**/
+!BERT model/**/*.py
+!Models/
+!Models/**/
+!Models/**/*.py
+
+# Exclude generated dependencies and runtime files inside allowed folders.
+**/.venv/
+**/venv/
+**/node_modules/
+**/__pycache__/
+**/.env
+**/.env.*
+**/dist/
+**/build/
+**/temp/
+
+# Exclude model weights, training data, archives, and compiled binaries.
+*.zip
+*.7z
+*.rar
+*.tar
+*.gz
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+*.onnx
+*.h5
+*.pb
+*.pkl
+*.pickle
+*.joblib
+*.csv
+*.parquet
+*.jsonl
+*.crdownload
+*.dll
+*.pyd
+*.so
+*.dylib
+*.lib
+*.exe
+
+**/.gitignore
+!/.gitignore
