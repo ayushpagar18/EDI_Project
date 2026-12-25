@@ -20,9 +20,9 @@ function ComplaintCard({ issue, isAdmin = false, onStatusChange }) {
 
   const formatType = (type) => {
     const labels = {
-      PIPELINE_LEAK: 'Pipe Leakage',
+      CONTAMINATED_WATER: 'Contaminated Water',
+      PIPE_LEAKAGE: 'Pipe Leakage',
       WATERLOGGING: 'Waterlogging',
-      SPILLED_WATER: 'Spilled Water',
     };
     if (labels[type]) return labels[type];
     return type?.replace(/_/g, ' ') || 'Unknown';
@@ -119,6 +119,11 @@ function ComplaintCard({ issue, isAdmin = false, onStatusChange }) {
       <div style={{ padding: '1.5rem 1.5rem 1rem', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
         <div>
           <h3 style={{ fontSize: '1.4rem', fontWeight: '700', marginBottom: '0.25rem', color: 'var(--text-main)' }}>{formatType(issue.type)}</h3>
+          {isAdmin && (
+            <span className="badge badge-primary" style={{ marginBottom: '0.35rem', display: 'inline-block' }}>
+              {issue.complaintCount ?? 0} linked complaint{(issue.complaintCount ?? 0) === 1 ? '' : 's'}
+            </span>
+          )}
           <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)', display: 'block', marginBottom: '0.2rem' }}>
             Posted by <span style={{ fontWeight: '600', color: 'var(--primary)' }}>{issue.owner?.fullName || issue.owner?.username || 'Anonymous'}</span>
           </span>
@@ -165,7 +170,7 @@ function ComplaintCard({ issue, isAdmin = false, onStatusChange }) {
 
       {/* Hero Image */}
       {issue.mediaUrl && (
-        <div style={{ width: '100%', maxHeight: '500px', backgroundColor: '#000', borderTop: '1px solid var(--surface-border)', borderBottom: '1px solid var(--surface-border)' }}>
+        <div style={{ width: '100%', maxHeight: '500px', backgroundColor: '#f1f5f9', borderTop: '1px solid var(--surface-border)', borderBottom: '1px solid var(--surface-border)' }}>
           <img 
             src={issue.mediaUrl.replace(/\/v\d+\//, '/v999999/')} 
             alt="Complaint Evidence" 
@@ -298,7 +303,7 @@ function ComplaintCard({ issue, isAdmin = false, onStatusChange }) {
           ) : comments.length > 0 ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
               {comments.map((c) => (
-                <div key={c._id} style={{ display: 'flex', flexDirection: 'column', padding: '0.75rem', background: 'rgba(0,0,0,0.2)', borderRadius: '8px' }}>
+                <div key={c._id} style={{ display: 'flex', flexDirection: 'column', padding: '0.75rem', background: 'rgba(15,23,42,0.04)', borderRadius: '8px' }}>
                   <span style={{ fontSize: '0.85rem', fontWeight: '600', color: 'var(--primary)', marginBottom: '0.25rem' }}>
                     {c.userId?.fullName || 'Anonymous User'}
                   </span>

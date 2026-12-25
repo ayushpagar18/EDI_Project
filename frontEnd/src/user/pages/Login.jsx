@@ -32,11 +32,7 @@ function Login() {
       setUser(dataPayload.user); 
       localStorage.setItem('accessToken', dataPayload.accessToken); 
       
-      if (dataPayload.user.role === 'MC_ADMIN' || dataPayload.user.role === 'SUPER_ADMIN') {
-        navigate('/admin');
-      } else {
-        navigate('/');
-      }
+      navigate('/');
     } catch (err) {
       setError(err.response?.data?.message || 'Failed to login');
     } finally {

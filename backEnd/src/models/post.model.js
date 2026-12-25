@@ -28,12 +28,9 @@ const postSchema=new mongoose.Schema({
   type: {
     type: String,
     enum: [
-      "PIPELINE_LEAK",
-      "NO_WATER",
-      "MUDDY_WATER",
-      "DRAINAGE_LEAK",
-      "WATERLOGGING",
-      "SPILLED_WATER"
+      "CONTAMINATED_WATER",
+      "PIPE_LEAKAGE",
+      "WATERLOGGING"
     ]
   },
 

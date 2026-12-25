@@ -8,7 +8,7 @@ function Footer() {
       textAlign: 'center',
       color: 'var(--text-muted)',
       marginTop: 'auto',
-      background: 'rgba(15, 23, 42, 0.5)'
+      background: 'rgba(255, 255, 255, 0.7)'
     }}>
       <p>© {new Date().getFullYear()} AquaFix. Resolving civic issues together.</p>
     </footer>

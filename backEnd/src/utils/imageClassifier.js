@@ -5,10 +5,9 @@ const IMAGE_CLASSIFIER_URL =
   process.env.IMAGE_CLASSIFIER_URL || "http://127.0.0.1:8001/verify";
 
 const IMAGE_VERIFIABLE_CATEGORIES = new Set([
-  "PIPELINE_LEAK",
+  "CONTAMINATED_WATER",
   "PIPE_LEAKAGE",
   "WATERLOGGING",
-  "SPILLED_WATER",
 ]);
 
 export async function verifyComplaintImage(file, category) {
@@ -24,7 +23,7 @@ export async function verifyComplaintImage(file, category) {
   if (!IMAGE_VERIFIABLE_CATEGORIES.has(normalizedCategory)) {
     throw new ApiError(
       400,
-      "Image verification is unavailable for the selected complaint category"
+      `No image verification model is configured for BERT category "${normalizedCategory}"`
     );
   }
 

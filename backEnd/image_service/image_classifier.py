@@ -1,111 +1,83 @@
 import io
-import json
 import logging
-import shutil
-import tempfile
 from contextlib import asynccontextmanager
 from pathlib import Path
-from zipfile import ZipFile
 
 import numpy as np
 import torch
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from PIL import Image, UnidentifiedImageError
+from torchvision.models import resnet50
 from ultralytics import YOLO
 
 
 logger = logging.getLogger(__name__)
-
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 MODELS_ROOT = PROJECT_ROOT / "Models"
-WATERLOGGING_MODEL_PATH = (
-    MODELS_ROOT
-    / "waterlogging_model"
-    / "waterlogging_model"
-    / "waterlogging_model"
-    / "resnet50_waterlogging"
-    / "weights"
-    / "model_scripted.pt"
+PIPE_LEAK_MODEL_PATH = MODELS_ROOT / "pipe_leak_model" / "best.pt"
+CONTAMINATED_WATER_MODEL_PATH = (
+    MODELS_ROOT / "contamianted_water_model" / "yolo26n_best.pt"
 )
-WATERLOGGING_CONFIG_PATH = WATERLOGGING_MODEL_PATH.parents[1] / "config.json"
-PIPE_LEAK_ARCHIVE_PATH = (
-    MODELS_ROOT / "pipe_leak_model" / "Unconfirmed 58787.crdownload"
-)
-PIPE_LEAK_WEIGHT_ENTRY = "pipe_leak_model/yolov8n_seg/weights/best.pt"
-SPILLED_WATER_MODEL_PATH = (
-    MODELS_ROOT
-    / "spilled_water_leakage_model"
-    / "spilled_water_leakage_model"
-    / "spilled_water_leakage_model"
-    / "yolov8n_spilled_water"
-    / "weights"
-    / "best.pt"
-)
-
+WATERLOGGING_MODEL_PATH = MODELS_ROOT / "waterlogging_model" / "best_model.pth"
 CATEGORY_MODELS = {
-    "PIPELINE_LEAK": "pipe_leak",
+    "CONTAMINATED_WATER": "contaminated_water",
     "PIPE_LEAKAGE": "pipe_leak",
     "WATERLOGGING": "waterlogging",
-    "SPILLED_WATER": "spilled_water",
 }
 MAX_IMAGE_BYTES = 10 * 1024 * 1024
 IMAGE_SIZE = 224
 IMAGE_MEAN = torch.tensor([0.485, 0.456, 0.406]).view(1, 3, 1, 1)
 IMAGE_STD = torch.tensor([0.229, 0.224, 0.225]).view(1, 3, 1, 1)
+WATERLOGGING_CLASSES = {"flooded": 0, "non_flooded": 1}
+WATERLOGGING_CONFIDENCE_THRESHOLD = 0.8
 
 
 def load_models(app: FastAPI) -> None:
-    if not WATERLOGGING_MODEL_PATH.is_file():
-        raise FileNotFoundError(f"Waterlogging weights not found: {WATERLOGGING_MODEL_PATH}")
-    if not WATERLOGGING_CONFIG_PATH.is_file():
-        raise FileNotFoundError(f"Waterlogging config not found: {WATERLOGGING_CONFIG_PATH}")
-    if not PIPE_LEAK_ARCHIVE_PATH.is_file():
-        raise FileNotFoundError(f"Pipe-leak model archive not found: {PIPE_LEAK_ARCHIVE_PATH}")
-    if not SPILLED_WATER_MODEL_PATH.is_file():
-        raise FileNotFoundError(f"Spilled-water weights not found: {SPILLED_WATER_MODEL_PATH}")
+    for model_path in (
+        PIPE_LEAK_MODEL_PATH,
+        CONTAMINATED_WATER_MODEL_PATH,
+        WATERLOGGING_MODEL_PATH,
+    ):
+        if not model_path.is_file():
+            raise FileNotFoundError(f"Image model weights not found: {model_path}")
 
-    with WATERLOGGING_CONFIG_PATH.open(encoding="utf-8") as config_file:
-        waterlogging_config = json.load(config_file)
-    if waterlogging_config.get("input_size") != [IMAGE_SIZE, IMAGE_SIZE]:
-        raise ValueError("Unexpected waterlogging model input size in config.json")
-    waterlogging_labels = waterlogging_config.get("classes")
-    if waterlogging_labels != ["flooded", "non_flooded"]:
-        raise ValueError("Unexpected waterlogging class labels in config.json")
+    checkpoint = torch.load(
+        WATERLOGGING_MODEL_PATH,
+        map_location="cpu",
+        weights_only=True,
+    )
+    if checkpoint.get("class_to_idx") != WATERLOGGING_CLASSES:
+        raise ValueError("Unexpected class mapping in waterlogging checkpoint")
 
-    temporary_directory = tempfile.TemporaryDirectory(prefix="aquafix-image-models-")
-    models_loaded = False
-    try:
-        pipe_leak_weights_path = Path(temporary_directory.name) / "pipe_leak_best.pt"
-        with ZipFile(PIPE_LEAK_ARCHIVE_PATH) as archive:
-            with archive.open(PIPE_LEAK_WEIGHT_ENTRY) as source:
-                with pipe_leak_weights_path.open("wb") as destination:
-                    shutil.copyfileobj(source, destination)
+    waterlogging_model = resnet50(
+        weights=None,
+        num_classes=len(WATERLOGGING_CLASSES),
+    )
+    waterlogging_model.load_state_dict(checkpoint["model_state_dict"], strict=True)
+    waterlogging_model.eval()
 
-        app.state.model_temp_directory = temporary_directory
-        app.state.waterlogging_labels = waterlogging_labels
-        app.state.waterlogging = torch.jit.load(
-            str(WATERLOGGING_MODEL_PATH), map_location="cpu"
-        ).eval()
-        app.state.pipe_leak = YOLO(str(pipe_leak_weights_path))
-        app.state.spilled_water = YOLO(str(SPILLED_WATER_MODEL_PATH))
-        models_loaded = True
-    finally:
-        if not models_loaded:
-            temporary_directory.cleanup()
+    app.state.models = {
+        "pipe_leak": YOLO(str(PIPE_LEAK_MODEL_PATH)),
+        "contaminated_water": YOLO(str(CONTAMINATED_WATER_MODEL_PATH)),
+        "waterlogging": waterlogging_model,
+    }
+    app.state.waterlogging_labels = [
+        label
+        for label, _ in sorted(
+            WATERLOGGING_CLASSES.items(), key=lambda item: item[1]
+        )
+    ]
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     load_models(app)
     yield
-    temporary_directory = getattr(app.state, "model_temp_directory", None)
-    if temporary_directory is not None:
-        temporary_directory.cleanup()
 
 
 app = FastAPI(
     title="AquaFix Image Category Verification",
-    description="Verifies complaint images using the locally stored image models.",
+    description="Verifies complaint images using the locally stored category models.",
     lifespan=lifespan,
 )
 
@@ -121,7 +93,7 @@ def run_yolo(model: YOLO, image: Image.Image) -> tuple[bool, str, float]:
     results = model.predict(
         source=image,
         imgsz=640,
-        conf=0.25,
+        conf=0.8,
         device="cpu",
         verbose=False,
     )
@@ -133,15 +105,14 @@ def run_yolo(model: YOLO, image: Image.Image) -> tuple[bool, str, float]:
         return False, "No matching object detected", 0.0
 
     class_ids = boxes.cls.tolist()
-    names = model.names
-    labels = [str(names[int(class_id)]) for class_id in class_ids]
+    labels = [str(model.names[int(class_id)]) for class_id in class_ids]
     confidence = float(boxes.conf.max().item())
     return True, ", ".join(sorted(set(labels))), confidence
 
 
 @app.get("/health")
 def health_check():
-    if not hasattr(app.state, "waterlogging"):
+    if not hasattr(app.state, "models"):
         raise HTTPException(status_code=503, detail="Image models are not loaded")
     return {"status": "online", "categories": list(CATEGORY_MODELS)}
 
@@ -152,7 +123,7 @@ async def verify_image(
     image: UploadFile = File(...),
 ):
     logger.info(
-        "Python: Image verification request received filename=%s category=%s",
+        "Image verification request received filename=%s category=%s",
         image.filename,
         category,
     )
@@ -178,43 +149,58 @@ async def verify_image(
                 )
             source_image.load()
             image_rgb = source_image.convert("RGB")
-    except (UnidentifiedImageError, OSError, Image.DecompressionBombError) as error:
-        raise HTTPException(status_code=400, detail="The uploaded file is not a valid image") from error
+    except (
+        UnidentifiedImageError,
+        OSError,
+        Image.DecompressionBombError,
+    ) as error:
+        raise HTTPException(
+            status_code=400,
+            detail="The uploaded file is not a valid image",
+        ) from error
 
     model_key = CATEGORY_MODELS[normalized_category]
-    logger.info(
-        "Python: Selected image model=%s for category=%s",
-        model_key,
-        normalized_category,
-    )
     if model_key == "waterlogging":
         input_tensor = preprocess_waterlogging(image_rgb)
         with torch.inference_mode():
-            logits = app.state.waterlogging(input_tensor)
-            if isinstance(logits, (tuple, list)):
-                logits = logits[0]
-            if not isinstance(logits, torch.Tensor) or logits.shape != (1, 2):
-                raise RuntimeError("Waterlogging model returned an unsupported prediction format")
+            logits = app.state.models[model_key](input_tensor)
             probabilities = torch.softmax(logits, dim=1)[0]
             predicted_index = int(torch.argmax(probabilities).item())
             predicted_label = app.state.waterlogging_labels[predicted_index]
             confidence = float(probabilities[predicted_index].item())
-        matched = predicted_label == "flooded"
-    elif model_key == "pipe_leak":
-        matched, predicted_label, confidence = run_yolo(app.state.pipe_leak, image_rgb)
+        matched = (
+            predicted_label == "flooded"
+            and confidence >= WATERLOGGING_CONFIDENCE_THRESHOLD
+        )
     else:
         matched, predicted_label, confidence = run_yolo(
-            app.state.spilled_water, image_rgb
+            app.state.models[model_key],
+            image_rgb,
         )
 
     logger.info(
-        "Python: Prediction complete model=%s category=%s label=%s matched=%s confidence=%.4f",
+        "Image prediction complete model=%s category=%s label=%s matched=%s confidence=%.4f",
         model_key,
         normalized_category,
         predicted_label,
         matched,
         confidence,
     )
+    if (
+        model_key == "waterlogging"
+        and predicted_label == "flooded"
+        and not matched
+    ):
+        message = (
+            f"Waterlogging confidence {confidence:.2f} is below the required "
+            f"threshold {WATERLOGGING_CONFIDENCE_THRESHOLD:.2f}"
+        )
+    else:
+        message = (
+            "Image matches the selected category"
+            if matched
+            else f"Image did not match the selected category ({predicted_label})"
+        )
 
     return {
         "matched": matched,
@@ -222,11 +208,7 @@ async def verify_image(
         "model": model_key,
         "predicted_label": predicted_label,
         "confidence": round(confidence, 4),
-        "message": (
-            "Image matches the selected category"
-            if matched
-            else f"Image did not match the selected category ({predicted_label})"
-        ),
+        "message": message,
     }
 
 

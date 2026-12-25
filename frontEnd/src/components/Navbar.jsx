@@ -12,6 +12,10 @@ function Navbar() {
 
   const isAdmin = user && (user.role === 'MC_ADMIN' || user.role === 'SUPER_ADMIN');
   const isCivilian = user && user.role === 'CIVILIAN';
+  const municipalCorporationName =
+    typeof user?.municipalCorporationId === 'object'
+      ? user.municipalCorporationId.name
+      : '';
 
   useEffect(() => {
     if (user) {
@@ -52,17 +56,29 @@ function Navbar() {
 
   return (
     <nav className="navbar">
-      <Link to="/" className="nav-brand">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
-          <polyline points="9 22 9 12 15 12 15 22" />
-        </svg>
-        AquaFix
+      <Link to="/" className="nav-brand" style={{ alignItems: 'flex-start', flexDirection: 'column', gap: 0, lineHeight: 1.05 }}>
+        <span style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+            <polyline points="9 22 9 12 15 12 15 22" />
+          </svg>
+          AquaFix
+        </span>
+        {user && municipalCorporationName && (
+          <span style={{ marginTop: '0.28rem', fontSize: '0.68rem', color: 'var(--text-muted)', fontWeight: 500 }}>
+            {municipalCorporationName}
+          </span>
+        )}
       </Link>
 
       <div className="nav-links">
         <Link to="/" className={`nav-link ${isActive('/')}`}>Home</Link>
-        <Link to="/about" className={`nav-link ${isActive('/about')}`}>About</Link>
+        {!isAdmin && (
+          <>
+            <Link to="/about" className={`nav-link ${isActive('/about')}`}>About</Link>
+            <Link to="/read-more" className={`nav-link ${isActive('/read-more')}`}>Read More</Link>
+          </>
+        )}
 
         {/* Civilian nav items */}
         {(!user || isCivilian) && (
@@ -75,9 +91,8 @@ function Navbar() {
           </>
         )}
 
-        {/* Admin dashboard link */}
         {isAdmin && (
-          <Link to="/admin" className="nav-link">⚙️ Admin</Link>
+          <Link to="/admin/complaints" className="nav-link">Complaint Management</Link>
         )}
 
         {user ? (
@@ -120,7 +135,7 @@ function Navbar() {
 
             {/* Profile pill */}
             <div style={{ display: 'flex', alignItems: 'center', marginLeft: '1rem', gap: '0.5rem' }}>
-              <Link to="/profile" style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', textDecoration: 'none', background: 'rgba(0,0,0,0.15)', padding: '0.3rem 0.6rem', borderRadius: '40px' }}>
+              <Link to="/profile" style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', textDecoration: 'none', background: 'rgba(15,23,42,0.05)', padding: '0.3rem 0.6rem', borderRadius: '40px' }}>
                 <img
                   src={user.profilePic || `https://ui-avatars.com/api/?name=${encodeURIComponent(user.fullName || user.username || 'User')}&background=random`}
                   alt="Profile"

@@ -1,6 +1,6 @@
 /**
  * AquaFix BERT Classification Connector
- * Connects directly to the persistent Python FastAPI service running at http://127.0.0.1:8000/predict
+ * Connects to the BERT model API running at http://127.0.0.1:8000/predict
  * All predictions and confidence scores are derived strictly from the PyTorch forward-pass logits of the trained BERT model.
  */
 
@@ -30,6 +30,7 @@ export async function classifyWithBERT(text = "") {
       complaint: data.complaint,
       predicted_class_id: data.predicted_class_id,
       predicted_label: data.predicted_label,
+      supported: data.supported,
       confidence: data.confidence,
       confidence_percentage: data.confidence_percentage,
       probabilities: data.probabilities,
@@ -38,9 +39,9 @@ export async function classifyWithBERT(text = "") {
       model_used: data.model_used || "my_ml_BERT_ForwardPass"
     };
   } catch (err) {
-    console.error("❌ Failed to reach local BERT microservice on http://127.0.0.1:8000:", err.message);
+    console.error("Failed to reach the BERT model service on http://127.0.0.1:8000:", err.message);
     throw new Error(
-      `BERT Microservice Unavailable: Ensure the FastAPI service in my_ml/BERT_Water_Complaint_Classifier is running on http://127.0.0.1:8000. Error: ${err.message}`
+      `BERT service unavailable: run "python \"BERT model/predict.py\" --serve" from the project root. Error: ${err.message}`
     );
   }
 }

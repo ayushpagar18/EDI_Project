@@ -6,8 +6,9 @@ import { AuthContext } from '../context/AuthContext';
  * Props:
  *  adminOnly   – restrict to MC_ADMIN or SUPER_ADMIN
  *  civilianOnly – restrict to CIVILIAN
+ *  hideFromAdmins – keep a public page inaccessible to admin users
  */
-function ProtectedRoute({ children, adminOnly, civilianOnly }) {
+function ProtectedRoute({ children, adminOnly, civilianOnly, hideFromAdmins }) {
   const { user, authLoading } = useContext(AuthContext);
 
   if (authLoading) {
@@ -18,7 +19,14 @@ function ProtectedRoute({ children, adminOnly, civilianOnly }) {
     );
   }
 
+  const isAdmin = user?.role === 'MC_ADMIN' || user?.role === 'SUPER_ADMIN';
+
+  if (hideFromAdmins && isAdmin) {
+    return <Navigate to="/" replace />;
+  }
+
   if (!user) {
+    if (hideFromAdmins) return children;
     return <Navigate to="/login" />;
   }
 

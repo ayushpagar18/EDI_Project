@@ -121,12 +121,9 @@ function ManageComplaints() {
             style={{ width: '100%' }}
           >
             <option value="">All Types</option>
-            <option value="PIPELINE_LEAK">Pipeline Leak</option>
-            <option value="NO_WATER">No Water Supply</option>
-            <option value="MUDDY_WATER">Muddy Water</option>
-            <option value="DRAINAGE_LEAK">Drainage Leak</option>
+            <option value="CONTAMINATED_WATER">Contaminated Water</option>
+            <option value="PIPE_LEAKAGE">Pipe Leakage</option>
             <option value="WATERLOGGING">Waterlogging</option>
-            <option value="SPILLED_WATER">Spilled Water</option>
           </select>
         </div>
 
@@ -193,7 +190,8 @@ function ManageComplaints() {
                   commentsCount: issue.commentsCount || 0,
                   // Owner mapping is likely missing for Issues depending purely on linked posts but we display generic if missing
                   owner: issue.createdBy,
-                  location: issue.location
+                  location: issue.location,
+                  complaintCount: issue.complaintCount
                 }} 
                 isAdmin={true}
                 onStatusChange={handleStatusChange}

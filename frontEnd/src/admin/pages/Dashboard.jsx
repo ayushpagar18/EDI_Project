@@ -180,7 +180,7 @@ function Dashboard() {
                 height: '110px',
                 borderRadius: '14px',
                 border: '1px solid var(--surface-border)',
-                background: 'linear-gradient(90deg, rgba(255,255,255,0.03) 25%, rgba(255,255,255,0.07) 37%, rgba(255,255,255,0.03) 63%)',
+                background: 'linear-gradient(90deg, rgba(15,23,42,0.03) 25%, rgba(15,23,42,0.07) 37%, rgba(15,23,42,0.03) 63%)',
                 backgroundSize: '400% 100%',
                 animation: 'shimmer 1.4s ease infinite'
               }}
@@ -211,7 +211,7 @@ function Dashboard() {
                     <CartesianGrid strokeDasharray="3 3" vertical={false} opacity={0.12} />
                     <XAxis dataKey="month" stroke="var(--text-muted)" fontSize={12} tickLine={false} axisLine={false} />
                     <YAxis stroke="var(--text-muted)" fontSize={12} allowDecimals={false} tickLine={false} axisLine={false} />
-                    <Tooltip content={<CustomTooltip />} cursor={{ fill: 'rgba(255,255,255,0.04)' }} />
+                    <Tooltip content={<CustomTooltip />} cursor={{ fill: 'rgba(15,23,42,0.04)' }} />
                     <Legend
                       iconType="circle"
                       wrapperStyle={{ fontSize: '0.75rem', color: 'var(--text-muted)', paddingTop: '0.75rem' }}

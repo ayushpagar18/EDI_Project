@@ -32,26 +32,31 @@ const findMatchingIssue = async ({
     type
   });
 
-  console.log(location)
-
-  for (let issue of issues) {
-
-    console.log(issue.location.latitude);
-    console.log(issue.location.longitude);
+  for (const issue of issues) {
+    const issueLatitude = issue.location?.latitude;
+    const issueLongitude = issue.location?.longitude;
+    if (
+      !Number.isFinite(location?.latitude) ||
+      !Number.isFinite(location?.longitude) ||
+      !Number.isFinite(issueLatitude) ||
+      !Number.isFinite(issueLongitude)
+    ) {
+      continue;
+    }
 
     const dist = getDistance(
       location.latitude,
       location.longitude,
-      issue.location.latitude,
-      issue.location.longitude
+      issueLatitude,
+      issueLongitude
     );
 
     if (dist < 100) {
-      return issue; // ✅ return immediately
+      return issue;
     }
   }
 
-  return null; // ❗ no match
+  return null;
 };
 
 export { getDistance, findMatchingIssue };

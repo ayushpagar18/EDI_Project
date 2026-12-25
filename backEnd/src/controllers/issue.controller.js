@@ -26,6 +26,7 @@ const getAllIssues = asyncHandler(async (req, res) => {
     let totalUpvotes = 0;
     let totalComments = 0;
     let issueOwner = null;
+    const complaintCount = issue.linkedPosts?.length || 0;
     
     if (issue.linkedPosts && issue.linkedPosts.length > 0) {
       // Use the author from the first linked post as the original reporter
@@ -35,7 +36,7 @@ const getAllIssues = asyncHandler(async (req, res) => {
         totalComments += await Comment.countDocuments({ postId: post._id });
       }
     }
-    return { ...issue, upvotes: totalUpvotes, commentsCount: totalComments, createdBy: issueOwner };
+    return { ...issue, upvotes: totalUpvotes, commentsCount: totalComments, complaintCount, createdBy: issueOwner };
   }));
 
   return res.status(200).json({

@@ -8,148 +8,163 @@ import { ApiError } from "../utils/ApiError.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { updateSeverity } from "../utils/calSeverity.js";
 import { classifyWithBERT } from "../utils/bertClassifier.js";
-import { verifyComplaintImage } from "../utils/imageClassifier.js";
+import {
+  IMAGE_VERIFIABLE_CATEGORIES,
+  verifyComplaintImage,
+} from "../utils/imageClassifier.js";
+import { findMatchingIssue } from "../utils/calDistance.js";
 import { unlink } from "node:fs/promises";
+
+const NO_EVIDENCE_MESSAGE = "No Evidence found in image";
+
+const removeLocalMedia = async (mediaLocalPath) => {
+  try {
+    await unlink(mediaLocalPath);
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+  }
+};
 
 // ===============================
 // 🔹 1. CREATE POST + ISSUE
 // ===============================
-  const createPost = asyncHandler (async(req, res) => {
+const createPost = asyncHandler(async (req, res) => {
   try {
-    let { description, type } = req.body;
+    const { description } = req.body;
 
-   const mediaFile = req.files?.media?.[0];
-   if (mediaFile) {
-     console.info("Express: Uploaded complaint image received", {
-       filename: mediaFile.originalname,
-       category: type,
-       size: mediaFile.size,
-     });
-   } else {
-     console.warn("Express: Complaint submission reached controller without an image", {
-       category: type,
-     });
-   }
-
-    let location = JSON.parse(req.body.location);
-
-    if (!type || type === "AUTO") {
-      const bertRes = await classifyWithBERT(description);
-      type = bertRes.category;
+    const mediaFile = req.files?.media?.[0];
+    if (mediaFile) {
+      console.info("Express: Uploaded complaint image received", {
+        filename: mediaFile.originalname,
+        size: mediaFile.size,
+      });
+    } else {
+      console.warn("Express: Complaint submission reached controller without an image");
     }
 
-   const mediaLocalPath = mediaFile?.path;
+    const location = JSON.parse(req.body.location);
+    const bertRes = await classifyWithBERT(description);
+    const type = bertRes.category;
+    const mediaLocalPath = mediaFile?.path;
 
-   let mediaUrl="";
-   if(!mediaLocalPath) {
-        throw new ApiError(400,"Media is required")
-   }
+    if (!mediaLocalPath) {
+      throw new ApiError(400, "Media is required");
+    }
 
-   let imageVerification;
-   try {
+    if (!type) {
+      await removeLocalMedia(mediaLocalPath);
+      return res.status(422).json({
+        message: "The classified category has no configured image model",
+      });
+    }
+
+    if (!IMAGE_VERIFIABLE_CATEGORIES.has(type)) {
+      console.warn("Express: No image model is configured for the BERT category", {
+        category: type,
+      });
+      await removeLocalMedia(mediaLocalPath);
+      return res.status(422).json({ message: NO_EVIDENCE_MESSAGE });
+    }
+
+    let imageVerification;
+    try {
       imageVerification = await verifyComplaintImage(mediaFile, type);
-   } catch (error) {
+    } catch (error) {
       console.error("Express: Complaint rejected because image verification failed", {
         filename: mediaFile.originalname,
         category: type,
         error: error.message,
       });
-      try {
-        await unlink(mediaLocalPath);
-      } catch (cleanupError) {
-        if (cleanupError.code !== "ENOENT") throw cleanupError;
-      }
+      await removeLocalMedia(mediaLocalPath);
 
       if (error instanceof ApiError) {
         return res.status(error.statusCode).json({ message: error.message });
       }
       throw error;
-   }
+    }
 
-   if (!imageVerification.matched) {
+    if (!imageVerification.matched) {
       console.warn("Express: Complaint rejected because image did not match category", {
         filename: mediaFile.originalname,
         category: type,
-        predictedLabel: imageVerification.predicted_label,
+        imageLabel: imageVerification.predicted_label,
       });
-      try {
-        await unlink(mediaLocalPath);
-      } catch (error) {
-        if (error.code !== "ENOENT") throw error;
-      }
-      return res.status(422).json({ message: imageVerification.message });
-   }
-
-   console.info("Express: Complaint accepted after image verification", {
-     filename: mediaFile.originalname,
-     category: type,
-   });
-
-   if (type === "PIPE_LEAKAGE") {
-      type = "PIPELINE_LEAK";
-   }
-
-   if (mediaLocalPath) {
-      const uploaded = await uploadOnCloudinary(mediaLocalPath);
-      if (!uploaded) {
-        return res.status(400).json({ message: "Media upload failed" });
-      }
-      mediaUrl = uploaded.url;
+      await removeLocalMedia(mediaLocalPath);
+      return res.status(422).json({ message: NO_EVIDENCE_MESSAGE });
     }
 
-    // ✅ Create Post
+    console.info("Express: Complaint accepted after image verification", {
+      filename: mediaFile.originalname,
+      category: type,
+      imageModel: imageVerification.model,
+    });
+
+    const uploaded = await uploadOnCloudinary(mediaLocalPath);
+    if (!uploaded) {
+      await removeLocalMedia(mediaLocalPath);
+      return res.status(400).json({ message: "Media upload failed" });
+    }
+
+    const municipalCorporationId = req.user.municipalCorporationId;
+    const matchingIssue = await findMatchingIssue({
+      location,
+      type,
+      municipalCorporationId,
+    });
+
     const post = await Post.create({
       description,
-      municipalCorporationId:req.user.municipalCorporationId,
-      owner:req.user._id,
+      municipalCorporationId,
+      owner: req.user._id,
       type,
-      mediaUrl: mediaUrl,
+      mediaUrl: uploaded.url,
       location,
+      issueId: matchingIssue?._id,
+      status: matchingIssue?.status || "REPORTED",
     });
 
-    // ✅ Create Issue (1 post = 1 issue initially)
-    // const issue = await Issue.create({
-    //   summary: description, // later replace with AI
-    //   issue_type: "GENERAL", // later AI detect
-    //   latitude,
-    //   longitude,
-    //   media_url:mediaUrl,
-    //   severity_score: 0,
-    //   status: "REPORTED",
-    //   linkedPosts:post._id,
-    //   municipalCorporationId: req.user.municipalCorporationId
-    // });
+    let issue;
+    let issueCreated = false;
+    if (matchingIssue) {
+      issue = await Issue.findByIdAndUpdate(
+        matchingIssue._id,
+        { $addToSet: { linkedPosts: post._id } },
+        { new: true }
+      );
+    }
 
-    // 🔗 Link Post → Issue
-    const issue = await Issue.create({
-      summary: description,
-      type,
-      mediaUrl: mediaUrl,
-      location,
-      status: "REPORTED",
-      municipalCorporationId:req.user.municipalCorporationId,
-      linkedPosts: [post._id]
-    });
+    if (!issue) {
+      issue = await Issue.create({
+        summary: description,
+        type,
+        mediaUrl: uploaded.url,
+        location,
+        status: "REPORTED",
+        municipalCorporationId,
+        linkedPosts: [post._id],
+      });
 
-    await IssueLog.create({
-      issueId: issue._id,
-      status: "REPORTED",
-      changedBy: req.user._id,
-      note: "Initial Complaint Filed"
-    });
+      await IssueLog.create({
+        issueId: issue._id,
+        status: "REPORTED",
+        changedBy: req.user._id,
+        note: "Initial Complaint Filed",
+      });
+      issueCreated = true;
+    }
 
     post.issueId = issue._id;
+    post.status = issue.status;
     await post.save();
 
-    updateSeverity(issue._id);
-    
+    await updateSeverity(issue._id);
 
     return res.status(201).json({
-      message: "Post and Issue created",
+      message: "Complaint uploaded successfully",
+      issueCreated,
       post,
-      issue
+      issue,
     });
-
   } catch (error) {
     const statusCode = error.statusCode || 500;
     return res.status(statusCode).json({ message: error.message });

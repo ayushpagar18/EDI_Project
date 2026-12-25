@@ -10,10 +10,16 @@ function Profile() {
 
   useEffect(() => {
     const fetchMcDetails = async () => {
+      const corporation = user?.municipalCorporationId;
+      if (typeof corporation === 'object' && corporation !== null) {
+        setMcName(corporation.city ? `${corporation.name}, ${corporation.city}` : corporation.name);
+        return;
+      }
+
       try {
         const { data } = await axios.get('http://localhost:5000/api/v1/users/mcs');
         const mcs = data.data || [];
-        const match = mcs.find(mc => mc._id === user?.municipalCorporationId);
+        const match = mcs.find(mc => mc._id === corporation);
         if (match) {
           setMcName(`${match.name}, ${match.city}`);
         } else {

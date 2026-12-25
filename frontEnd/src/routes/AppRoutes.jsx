@@ -1,13 +1,14 @@
 import React from 'react';
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 
 // Layouts
 import UserLayout from '../layouts/UserLayout';
 import AdminLayout from '../layouts/AdminLayout';
 
 // Public / User Pages
-import Home from '../user/pages/Home';
+import RoleHome from '../user/pages/RoleHome';
 import About from '../user/pages/About';
+import ReadMore from '../user/pages/ReadMore';
 import Contact from '../user/pages/Contact';
 import Complaints from '../user/pages/Complaints';
 import MyPosts from '../user/pages/MyPosts';
@@ -16,7 +17,6 @@ import Login from '../user/pages/Login';
 import Register from '../user/pages/Register';
 
 // Admin Pages
-import Dashboard from '../admin/pages/Dashboard';
 import ManageComplaints from '../admin/pages/ManageComplaints';
 
 // Auth guard
@@ -28,8 +28,9 @@ function AppRoutes() {
       <Routes>
         {/* ─── User / Public Routes ──────────────────────────────── */}
         <Route path="/" element={<UserLayout />}>
-          <Route index element={<Home />} />
-          <Route path="about" element={<About />} />
+          <Route index element={<RoleHome />} />
+          <Route path="about" element={<ProtectedRoute hideFromAdmins><About /></ProtectedRoute>} />
+          <Route path="read-more" element={<ProtectedRoute hideFromAdmins><ReadMore /></ProtectedRoute>} />
           <Route path="contact" element={<Contact />} />
           <Route path="complaints" element={<Complaints />} />
           <Route path="login" element={<Login />} />
@@ -49,7 +50,7 @@ function AppRoutes() {
             </ProtectedRoute>
           }
         >
-          <Route index element={<Dashboard />} />
+          <Route index element={<Navigate to="/" replace />} />
           <Route path="complaints" element={<ManageComplaints />} />
         </Route>
       </Routes>

@@ -1,24 +1,21 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import ComplaintCard from '../../components/ComplaintCard';
 import Modal from '../../components/Modal';
 
 const TYPE_OPTIONS = [
   { value: '', label: 'All', icon: '🌐' },
-  { value: 'PIPELINE_LEAK', label: 'Leak', icon: '💧' },
-  { value: 'NO_WATER', label: 'No Supply', icon: '🚱' },
-  { value: 'MUDDY_WATER', label: 'Muddy', icon: '🟤' },
-  { value: 'DRAINAGE_LEAK', label: 'Drainage', icon: '🌊' },
+  { value: 'CONTAMINATED_WATER', label: 'Contaminated Water', icon: '🟤' },
+  { value: 'PIPE_LEAKAGE', label: 'Pipe Leakage', icon: '💧' },
   { value: 'WATERLOGGING', label: 'Waterlogging', icon: '🌧️' },
-  { value: 'SPILLED_WATER', label: 'Spilled Water', icon: '💦' },
 ];
 
-const IMAGE_VERIFIABLE_TYPE_OPTIONS = [
-  { value: 'PIPELINE_LEAK', label: 'Pipe Leakage' },
-  { value: 'WATERLOGGING', label: 'Waterlogging' },
-  { value: 'SPILLED_WATER', label: 'Spilled Water' },
-];
+const IMAGE_VERIFIABLE_LABELS = new Set([
+  'contaminated_water',
+  'pipe_leakage',
+  'waterlogging',
+]);
 
 // Status metadata drives both the joint color on the pipeline and the pulse strip.
 const STATUS_META = {
@@ -35,6 +32,7 @@ function getUpvoteCount(upvotes) {
 }
 
 function Complaints() {
+  const routeLocation = useLocation();
   const [issues, setIssues] = useState([]);
   const [loading, setLoading] = useState(true);
 
@@ -46,8 +44,9 @@ function Complaints() {
   const [showModal, setShowModal] = useState(false);
   const [modalKey, setModalKey] = useState(Date.now());
 
-  const [formData, setFormData] = useState({ description: '', type: '' });
+  const [formData, setFormData] = useState({ description: '' });
   const [media, setMedia] = useState(null);
+  const [mediaPreview, setMediaPreview] = useState('');
   const [location, setLocation] = useState({ latitude: '', longitude: '' });
   const [formLoading, setFormLoading] = useState(false);
   const [formError, setFormError] = useState(null);
@@ -57,14 +56,21 @@ function Complaints() {
   const [isClassifying, setIsClassifying] = useState(false);
 
   const handleOpenModal = () => {
-    setFormData({ description: '', type: '' });
+    setFormData({ description: '' });
     setMedia(null);
+    setMediaPreview('');
     setLocation({ latitude: '', longitude: '' });
     setFormError(null);
     setBertResult(null);
     setModalKey(Date.now());
     setShowModal(true);
   };
+
+  useEffect(() => {
+    if (new URLSearchParams(routeLocation.search).get('openForm') === '1') {
+      handleOpenModal();
+    }
+  }, [routeLocation.search]);
 
   const classifyTextWithBERT = async (textToClassify) => {
     if (!textToClassify || textToClassify.trim().length < 5) {
@@ -160,7 +166,6 @@ function Complaints() {
     try {
       const data = new FormData();
       data.append('description', formData.description);
-      data.append('type', formData.type);
 
       const locPayload = {
         latitude: parseFloat(location.latitude) || 0,
@@ -170,16 +175,16 @@ function Complaints() {
 
       if (media) data.append('media', media);
 
-      console.info('Frontend: Submitting complaint image and category', {
+      console.info('Frontend: Submitting complaint image for BERT-selected verification', {
         filename: media?.name,
-        category: formData.type,
+        predictedLabel: bertResult?.predicted_label,
       });
 
-      await axios.post('http://localhost:5000/api/v1/posts/upload-post', data, {
+      const { data: result } = await axios.post('http://localhost:5000/api/v1/posts/upload-post', data, {
         withCredentials: true,
       });
 
-      alert('Complaint successfully posted!');
+      alert(result.message || 'Complaint uploaded successfully');
       setShowModal(false);
       fetchIssues();
     } catch (err) {
@@ -243,7 +248,7 @@ function Complaints() {
         }}
       >
         {/* Centered, compact content column */}
-        <div style={{ maxWidth: '640px', margin: '0 auto' }}>
+        <div className="complaints-layout" style={{ maxWidth: '1050px', margin: '0 auto' }}>
 
           {/* WARD PULSE STRIP */}
           <div
@@ -294,7 +299,7 @@ function Complaints() {
 
           {/* CONTROL STRIP: search, type, status, sort */}
           <div
-            className="glass-panel"
+            className="aq-filter-sidebar glass-panel"
             style={{
               display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.6rem',
               padding: '0.75rem 1rem', borderRadius: '14px', marginBottom: '1.5rem',
@@ -312,7 +317,9 @@ function Complaints() {
               />
             </div>
 
-            <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
+            <section className="aq-filter-group" aria-labelledby="category-filter-title">
+              <h3 id="category-filter-title" className="aq-filter-group-title">Water category</h3>
+              <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
               {TYPE_OPTIONS.map((opt) => (
                 <button
                   key={opt.value}
@@ -324,9 +331,12 @@ function Complaints() {
                   <span>{opt.icon}</span>{opt.label}
                 </button>
               ))}
-            </div>
+              </div>
+            </section>
 
-            <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
+            <section className="aq-filter-group" aria-labelledby="status-filter-title">
+              <h3 id="status-filter-title" className="aq-filter-group-title">Report status</h3>
+              <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
               {STATUS_ORDER.map((key) => (
                 <button
                   key={key}
@@ -339,9 +349,11 @@ function Complaints() {
                   {STATUS_META[key].label}
                 </button>
               ))}
-            </div>
+              </div>
+            </section>
 
-            <div style={{ marginLeft: 'auto', display: 'flex', gap: '0.25rem', fontSize: '0.8rem' }}>
+            <div className="aq-sort-group" style={{ display: 'flex', gap: '0.25rem', fontSize: '0.8rem' }}>
+              <span className="aq-filter-group-title">Sort by</span>
               <button
                 type="button"
                 onClick={() => setSortBy('recent')}
@@ -427,21 +439,26 @@ function Complaints() {
           <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', flex: 1 }}>
             <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap' }}>
               <div className="form-group" style={{ flex: 1, marginBottom: 0 }}>
-                <label className="form-label">Issue Type</label>
-                <select className="form-control" value={formData.type} onChange={(e) => setFormData({ ...formData, type: e.target.value })} required style={{ width: '100%' }}>
-                  <option value="">Select category</option>
-                  {IMAGE_VERIFIABLE_TYPE_OPTIONS.map((option) => (
-                    <option key={option.value} value={option.value}>{option.label}</option>
-                  ))}
-                </select>
-                <small style={{ color: 'var(--text-muted)' }}>
-                  This selection chooses the image model. BERT predicts the description category separately.
-                </small>
-              </div>
-
-              <div className="form-group" style={{ flex: 1, marginBottom: 0 }}>
                 <label className="form-label">Evidence Media</label>
-                <input type="file" className="form-control" accept="image/*" style={{ background: 'transparent', padding: '0.4rem', width: '100%' }} onChange={(e) => setMedia(e.target.files[0])} required />
+                <input
+                  type="file"
+                  className="form-control"
+                  accept="image/*"
+                  style={{ background: 'transparent', padding: '0.4rem', width: '100%' }}
+                  onChange={(e) => {
+                    const file = e.target.files[0] || null;
+                    setMedia(file);
+                    setMediaPreview(file ? URL.createObjectURL(file) : '');
+                  }}
+                  required
+                />
+                {mediaPreview && (
+                  <img
+                    src={mediaPreview}
+                    alt="Complaint upload preview"
+                    style={{ width: '100%', maxHeight: '180px', objectFit: 'contain', marginTop: '0.75rem', borderRadius: '10px', border: '1px solid var(--surface-border)' }}
+                  />
+                )}
               </div>
             </div>
 
@@ -487,10 +504,17 @@ function Complaints() {
                   <span style={{ fontSize: '1.1rem' }}>🤖</span>
                   <div>
                     <span style={{ fontWeight: '700', color: 'var(--primary)' }}>
-                      BERT Category: {bertResult.categoryName || bertResult.category} ({bertResult.predicted_label || bertResult.label})
+                      {bertResult.supported
+                        ? `BERT Category: ${bertResult.categoryName} (${bertResult.predicted_label})`
+                        : `Unsupported category: ${bertResult.predicted_label}`}
                     </span>
                     <span style={{ display: 'block', fontSize: '0.72rem', color: 'var(--text-muted)' }}>
                       Confidence: {bertResult.confidence_percentage ? bertResult.confidence_percentage : (bertResult.confidence * 100).toFixed(1)}% · Model: PyTorch BERT Forward-Pass
+                    </span>
+                    <span style={{ display: 'block', fontSize: '0.72rem', color: 'var(--text-muted)' }}>
+                      {IMAGE_VERIFIABLE_LABELS.has(bertResult.predicted_label)
+                        ? 'The corresponding image model will verify this photo.'
+                        : 'No image verification model is configured for this BERT category.'}
                     </span>
                   </div>
                 </div>
@@ -514,9 +538,14 @@ function Complaints() {
               </div>
             </div>
 
-            <button type="submit" className="btn btn-primary" style={{ width: '100%', marginTop: 'auto', padding: '0.75rem' }} disabled={formLoading}>
-              {formLoading ? 'Submitting...' : 'Post Complaint'}
-            </button>
+            <div style={{ display: 'flex', gap: '0.75rem', marginTop: 'auto' }}>
+              <button type="button" className="btn btn-outline" style={{ flex: 1, padding: '0.75rem' }} onClick={() => setShowModal(false)}>
+                Cancel
+              </button>
+              <button type="submit" className="btn btn-primary" style={{ flex: 2, padding: '0.75rem' }} disabled={formLoading}>
+                {formLoading ? 'Submitting...' : 'Submit Complaint'}
+              </button>
+            </div>
           </form>
         </Modal>
       )}

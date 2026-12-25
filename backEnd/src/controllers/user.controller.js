@@ -174,7 +174,9 @@ const loginUser = asyncHandler(async (req, res) =>{
 
    const {accessToken, refreshToken} = await generateAccessAndRefereshTokens(user._id)
 
-    const loggedInUser = await User.findById(user._id).select("-password -refreshToken")
+    const loggedInUser = await User.findById(user._id)
+        .select("-password -refreshToken")
+        .populate("municipalCorporationId", "name city")
 
     const options = {
         httpOnly: true,
@@ -291,11 +293,14 @@ const logoutUser = asyncHandler(async(req, res) => {
 
 
 const getCurrentUser = asyncHandler(async(req, res) => {
+    const currentUser = await User.findById(req.user._id)
+        .select("-password -refreshToken")
+        .populate("municipalCorporationId", "name city");
     return res
     .status(200)
     .json(new ApiResponse(
         200,
-        req.user,
+        currentUser,
         "User fetched successfully"
     ))
 })

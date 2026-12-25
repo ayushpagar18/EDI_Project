@@ -4,11 +4,9 @@ import { Post } from "../models/post.model.js";
 import { Reaction } from "../models/reaction.model.js";
 
 const TYPE_WEIGHT = {
-  PIPELINE_LEAK: 30,
-  NO_WATER: 25,
-  DRAINAGE_LEAK: 20,
-  MUDDY_WATER: 15,
-  GENERAL: 5
+  PIPE_LEAKAGE: 30,
+  WATERLOGGING: 20,
+  CONTAMINATED_WATER: 15
 };
 
 const calculateSeverity = ({ upvotes, postCount, issueType }) => {
@@ -37,7 +35,7 @@ const updateSeverity = async (issueId) => {
   const severityScore = calculateSeverity({
     upvotes,
     postCount,
-    type: issue.type
+    issueType: issue.type
   });
 
   issue.severityScore = severityScore;

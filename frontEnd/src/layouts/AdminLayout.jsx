@@ -3,7 +3,6 @@ import { Outlet, Link, useLocation } from 'react-router-dom';
 import Navbar from '../components/Navbar';
 
 const NAV_ITEMS = [
-  { to: '/admin', label: '📊 Analytics Dashboard', end: true },
   { to: '/admin/complaints', label: '🚰 Complaint Management' },
 ];
 
